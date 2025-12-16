@@ -74,7 +74,7 @@ class LoginWindow(QDialog):
         main_layout.setContentsMargins(50, 50, 50, 50)
         
         # Заголовок
-        title_label = QLabel('Database Manager')
+        title_label = QLabel('Soda delivery')
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_font = QFont('Arial', 22, QFont.Weight.Bold)
         title_label.setFont(title_font)

@@ -1,12 +1,647 @@
 """
 Виджет для просмотра и редактирования таблиц
 """
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-                             QPushButton, QTableWidget, QTableWidgetItem, 
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+                             QPushButton, QTableWidget, QTableWidgetItem,
                              QComboBox, QLineEdit, QMessageBox, QDialog,
-                             QFormLayout, QDialogButtonBox, QHeaderView, QMenu)
+                             QFormLayout, QDialogButtonBox, QHeaderView, QMenu,
+                             QScrollArea, QFrame, QCheckBox)
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont, QColor, QAction
+from utils.translations import get_column_translation, get_table_columns_translation
+
+
+class CreateTableDialog(QDialog):
+    """Диалог для создания новой таблицы"""
+    
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.column_inputs = []
+        self.init_ui()
+    
+    def init_ui(self):
+        """Инициализация интерфейса"""
+        self.setWindowTitle('Создать новую таблицу')
+        self.setMinimumWidth(600)
+        self.setMinimumHeight(500)
+        
+        layout = QVBoxLayout()
+        
+        # Название таблицы
+        table_name_layout = QHBoxLayout()
+        table_name_layout.addWidget(QLabel('Название таблицы:'))
+        self.table_name_input = QLineEdit()
+        self.table_name_input.setPlaceholderText('Введите название таблицы')
+        table_name_layout.addWidget(self.table_name_input)
+        layout.addLayout(table_name_layout)
+        
+        # Заголовок для столбцов
+        columns_label = QLabel('Столбцы таблицы:')
+        columns_label.setFont(QFont('Arial', 12, QFont.Weight.Bold))
+        columns_label.setStyleSheet('margin-top: 10px;')
+        layout.addWidget(columns_label)
+        
+        # Область прокрутки для столбцов
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setMinimumHeight(300)
+        
+        self.columns_widget = QWidget()
+        self.columns_layout = QVBoxLayout()
+        self.columns_widget.setLayout(self.columns_layout)
+        scroll_area.setWidget(self.columns_widget)
+        
+        layout.addWidget(scroll_area)
+        
+        # Кнопка добавления столбца
+        add_column_btn = QPushButton('➕ Добавить столбец')
+        add_column_btn.clicked.connect(self.add_column_input)
+        layout.addWidget(add_column_btn)
+        
+        # Добавляем первый столбец по умолчанию (id с AUTO_INCREMENT)
+        self.add_default_id_column()
+        
+        # Кнопки
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.validate_and_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        
+        self.setLayout(layout)
+    
+    def add_column_input(self):
+        """Добавить поле для ввода столбца"""
+        column_frame = QFrame()
+        column_frame.setStyleSheet("""
+            QFrame {
+                background-color: #f8f9fa;
+                border: 1px solid #dee2e6;
+                border-radius: 5px;
+                padding: 10px;
+                margin: 5px;
+            }
+        """)
+        
+        column_layout = QHBoxLayout()
+        
+        # Название столбца
+        name_input = QLineEdit()
+        name_input.setPlaceholderText('Название столбца')
+        name_input.setMinimumWidth(150)
+        column_layout.addWidget(name_input)
+        
+        # Тип данных
+        type_combo = QComboBox()
+        type_combo.addItems([
+            'INT',
+            'VARCHAR(255)',
+            'TEXT',
+            'DATE',
+            'DATETIME',
+            'DECIMAL(10,2)',
+            'FLOAT',
+            'DOUBLE',
+            'BOOLEAN',
+            'BIGINT',
+            'SMALLINT',
+            'TINYINT',
+            'CHAR(50)',
+            'LONGTEXT',
+            'TIMESTAMP'
+        ])
+        type_combo.setMinimumWidth(120)
+        column_layout.addWidget(type_combo)
+        
+        # Дополнительные опции
+        primary_key_cb = QCheckBox('PRIMARY KEY')
+        column_layout.addWidget(primary_key_cb)
+        
+        not_null_cb = QCheckBox('NOT NULL')
+        column_layout.addWidget(not_null_cb)
+        
+        auto_increment_cb = QCheckBox('AUTO_INCREMENT')
+        column_layout.addWidget(auto_increment_cb)
+        
+        # Кнопка удаления столбца
+        remove_btn = QPushButton('❌')
+        remove_btn.setMaximumWidth(40)
+        remove_btn.setStyleSheet('background-color: #dc3545; color: white;')
+        remove_btn.clicked.connect(lambda: self.remove_column_input(column_frame))
+        column_layout.addWidget(remove_btn)
+        
+        column_frame.setLayout(column_layout)
+        self.columns_layout.addWidget(column_frame)
+        
+        # Сохраняем ссылки на элементы
+        self.column_inputs.append({
+            'frame': column_frame,
+            'name': name_input,
+            'type': type_combo,
+            'primary_key': primary_key_cb,
+            'not_null': not_null_cb,
+            'auto_increment': auto_increment_cb
+        })
+    
+    def add_default_id_column(self):
+        """Добавить столбец id по умолчанию с AUTO_INCREMENT, PRIMARY KEY и NOT NULL"""
+        column_frame = QFrame()
+        column_frame.setStyleSheet("""
+            QFrame {
+                background-color: #e7f3ff;
+                border: 2px solid #1f4788;
+                border-radius: 5px;
+                padding: 10px;
+                margin: 5px;
+            }
+        """)
+        
+        column_layout = QHBoxLayout()
+        
+        # Название столбца
+        name_input = QLineEdit()
+        name_input.setText('id')
+        name_input.setMinimumWidth(150)
+        column_layout.addWidget(name_input)
+        
+        # Тип данных
+        type_combo = QComboBox()
+        type_combo.addItems([
+            'INT',
+            'VARCHAR(255)',
+            'TEXT',
+            'DATE',
+            'DATETIME',
+            'DECIMAL(10,2)',
+            'FLOAT',
+            'DOUBLE',
+            'BOOLEAN',
+            'BIGINT',
+            'SMALLINT',
+            'TINYINT',
+            'CHAR(50)',
+            'LONGTEXT',
+            'TIMESTAMP'
+        ])
+        type_combo.setCurrentText('INT')
+        type_combo.setMinimumWidth(120)
+        column_layout.addWidget(type_combo)
+        
+        # Дополнительные опции - все включены по умолчанию
+        primary_key_cb = QCheckBox('PRIMARY KEY')
+        primary_key_cb.setChecked(True)
+        column_layout.addWidget(primary_key_cb)
+        
+        not_null_cb = QCheckBox('NOT NULL')
+        not_null_cb.setChecked(True)
+        column_layout.addWidget(not_null_cb)
+        
+        auto_increment_cb = QCheckBox('AUTO_INCREMENT')
+        auto_increment_cb.setChecked(True)
+        column_layout.addWidget(auto_increment_cb)
+        
+        # Кнопка удаления столбца
+        remove_btn = QPushButton('❌')
+        remove_btn.setMaximumWidth(40)
+        remove_btn.setStyleSheet('background-color: #dc3545; color: white;')
+        remove_btn.clicked.connect(lambda: self.remove_column_input(column_frame))
+        column_layout.addWidget(remove_btn)
+        
+        column_frame.setLayout(column_layout)
+        self.columns_layout.addWidget(column_frame)
+        
+        # Сохраняем ссылки на элементы
+        self.column_inputs.append({
+            'frame': column_frame,
+            'name': name_input,
+            'type': type_combo,
+            'primary_key': primary_key_cb,
+            'not_null': not_null_cb,
+            'auto_increment': auto_increment_cb
+        })
+    
+    def remove_column_input(self, frame):
+        """Удалить поле ввода столбца"""
+        if len(self.column_inputs) > 1:
+            # Находим и удаляем из списка
+            for i, col_input in enumerate(self.column_inputs):
+                if col_input['frame'] == frame:
+                    self.column_inputs.pop(i)
+                    break
+            
+            # Удаляем виджет
+            frame.deleteLater()
+        else:
+            QMessageBox.warning(self, 'Предупреждение', 'Таблица должна содержать хотя бы один столбец')
+    
+    def validate_and_accept(self):
+        """Валидация данных перед принятием"""
+        table_name = self.table_name_input.text().strip()
+        
+        if not table_name:
+            QMessageBox.warning(self, 'Ошибка', 'Введите название таблицы')
+            return
+        
+        # Проверка на допустимые символы в названии таблицы
+        import re
+        if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', table_name):
+            QMessageBox.warning(
+                self,
+                'Ошибка',
+                'Название таблицы должно начинаться с буквы или подчеркивания\n'
+                'и содержать только буквы, цифры и подчеркивания'
+            )
+            return
+        
+        # Проверка столбцов
+        has_primary_key = False
+        for col_input in self.column_inputs:
+            col_name = col_input['name'].text().strip()
+            
+            if not col_name:
+                QMessageBox.warning(self, 'Ошибка', 'Все столбцы должны иметь название')
+                return
+            
+            if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', col_name):
+                QMessageBox.warning(
+                    self,
+                    'Ошибка',
+                    f'Название столбца "{col_name}" содержит недопустимые символы'
+                )
+                return
+            
+            if col_input['primary_key'].isChecked():
+                has_primary_key = True
+        
+        if not has_primary_key:
+            reply = QMessageBox.question(
+                self,
+                'Предупреждение',
+                'Таблица не содержит PRIMARY KEY. Продолжить?',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+            if reply == QMessageBox.StandardButton.No:
+                return
+        
+        self.accept()
+    
+    def get_table_definition(self):
+        """Получить определение таблицы"""
+        table_name = self.table_name_input.text().strip()
+        columns = {}
+        
+        for col_input in self.column_inputs:
+            col_name = col_input['name'].text().strip()
+            col_type = col_input['type'].currentText()
+            
+            # Формируем определение столбца
+            col_def = col_type
+            
+            if col_input['not_null'].isChecked():
+                col_def += ' NOT NULL'
+            
+            if col_input['auto_increment'].isChecked():
+                col_def += ' AUTO_INCREMENT'
+            
+            if col_input['primary_key'].isChecked():
+                col_def += ' PRIMARY KEY'
+            
+            columns[col_name] = col_def
+        
+        return table_name, columns
+
+
+class AddColumnDialog(QDialog):
+    """Диалог для добавления нового столбца в таблицу"""
+    
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.init_ui()
+    
+    def init_ui(self):
+        """Инициализация интерфейса"""
+        self.setWindowTitle('Добавить столбец')
+        self.setMinimumWidth(500)
+        
+        layout = QVBoxLayout()
+        
+        form_layout = QFormLayout()
+        
+        # Название столбца
+        self.column_name_input = QLineEdit()
+        self.column_name_input.setPlaceholderText('Введите название столбца')
+        form_layout.addRow('Название столбца:', self.column_name_input)
+        
+        # Тип данных
+        self.column_type_combo = QComboBox()
+        self.column_type_combo.addItems([
+            'INT',
+            'VARCHAR(255)',
+            'TEXT',
+            'DATE',
+            'DATETIME',
+            'DECIMAL(10,2)',
+            'FLOAT',
+            'DOUBLE',
+            'BOOLEAN',
+            'BIGINT',
+            'SMALLINT',
+            'TINYINT',
+            'CHAR(50)',
+            'LONGTEXT',
+            'TIMESTAMP',
+            'ENUM',
+            'SET'
+        ])
+        form_layout.addRow('Тип данных:', self.column_type_combo)
+        
+        # Дополнительные параметры
+        self.not_null_cb = QCheckBox('NOT NULL')
+        form_layout.addRow('Обязательное поле:', self.not_null_cb)
+        
+        self.default_value_input = QLineEdit()
+        self.default_value_input.setPlaceholderText('Оставьте пустым, если не требуется')
+        form_layout.addRow('Значение по умолчанию:', self.default_value_input)
+        
+        # Позиция столбца
+        self.position_combo = QComboBox()
+        self.position_combo.addItems(['В конец таблицы', 'После столбца...', 'В начало таблицы'])
+        form_layout.addRow('Позиция:', self.position_combo)
+        
+        self.after_column_input = QLineEdit()
+        self.after_column_input.setPlaceholderText('Название столбца')
+        self.after_column_input.setEnabled(False)
+        form_layout.addRow('После столбца:', self.after_column_input)
+        
+        # Связываем изменение позиции с активацией поля
+        self.position_combo.currentTextChanged.connect(self.on_position_changed)
+        
+        layout.addLayout(form_layout)
+        
+        # Информационное сообщение
+        info_label = QLabel(
+            'Примечание: Добавление столбца изменит структуру таблицы.\n'
+            'Убедитесь, что это не нарушит целостность данных.'
+        )
+        info_label.setStyleSheet("""
+            background-color: #fff3cd;
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #ffc107;
+            color: #856404;
+        """)
+        info_label.setWordWrap(True)
+        layout.addWidget(info_label)
+        
+        # Кнопки
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.validate_and_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        
+        self.setLayout(layout)
+    
+    def on_position_changed(self, text):
+        """Обработка изменения позиции"""
+        self.after_column_input.setEnabled(text == 'После столбца...')
+    
+    def validate_and_accept(self):
+        """Валидация данных"""
+        column_name = self.column_name_input.text().strip()
+        
+        if not column_name:
+            QMessageBox.warning(self, 'Ошибка', 'Введите название столбца')
+            return
+        
+        # Проверка на допустимые символы
+        import re
+        if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', column_name):
+            QMessageBox.warning(
+                self,
+                'Ошибка',
+                'Название столбца должно начинаться с буквы или подчеркивания\n'
+                'и содержать только буквы, цифры и подчеркивания'
+            )
+            return
+        
+        # Проверка позиции
+        if self.position_combo.currentText() == 'После столбца...':
+            after_column = self.after_column_input.text().strip()
+            if not after_column:
+                QMessageBox.warning(self, 'Ошибка', 'Укажите название столбца для позиции')
+                return
+        
+        self.accept()
+    
+    def get_column_definition(self):
+        """Получить определение столбца"""
+        column_name = self.column_name_input.text().strip()
+        column_type = self.column_type_combo.currentText()
+        
+        # Формируем полное определение типа
+        full_type = column_type
+        
+        if self.not_null_cb.isChecked():
+            full_type += ' NOT NULL'
+        
+        default_value = self.default_value_input.text().strip()
+        if default_value:
+            # Добавляем кавычки для строковых типов
+            if 'VARCHAR' in column_type or 'TEXT' in column_type or 'CHAR' in column_type:
+                full_type += f" DEFAULT '{default_value}'"
+            else:
+                full_type += f" DEFAULT {default_value}"
+        
+        # Определяем позицию
+        position = None
+        position_type = self.position_combo.currentText()
+        if position_type == 'В начало таблицы':
+            position = 'FIRST'
+        elif position_type == 'После столбца...':
+            after_column = self.after_column_input.text().strip()
+            position = f'AFTER {after_column}'
+        
+        return column_name, full_type, position
+
+
+class AddOrderDialog(QDialog):
+    """Специальный диалог для добавления заказа с валидацией"""
+    
+    def __init__(self, db_connection, parent=None):
+        super().__init__(parent)
+        self.db = db_connection
+        self.inputs = {}
+        self.init_ui()
+    
+    def init_ui(self):
+        """Инициализация интерфейса"""
+        self.setWindowTitle('Добавить заказ')
+        self.setMinimumWidth(600)
+        
+        layout = QVBoxLayout()
+        
+        # Информационное сообщение
+        info_label = QLabel(
+            '⚠️ Внимание: Для автоматической генерации отчета о доставке\n'
+            'необходимо обязательно указать город доставки!'
+        )
+        info_label.setStyleSheet("""
+            background-color: #fff3cd;
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #ffc107;
+            color: #856404;
+            font-weight: bold;
+        """)
+        info_label.setWordWrap(True)
+        layout.addWidget(info_label)
+        
+        form_layout = QFormLayout()
+        
+        # customers_id (будет заполнен автоматически)
+        self.customer_id_label = QLabel('Будет назначен автоматически')
+        self.customer_id_label.setStyleSheet('color: #666; font-style: italic;')
+        form_layout.addRow('ID клиента:', self.customer_id_label)
+        
+        # required_volume - обязательное поле
+        self.volume_input = QLineEdit()
+        self.volume_input.setPlaceholderText('Введите объем в тоннах (например: 800)')
+        volume_label = QLabel('Требуемый объем (т) *')
+        volume_label.setStyleSheet('color: red; font-weight: bold;')
+        form_layout.addRow(volume_label, self.volume_input)
+        
+        # deadline
+        self.deadline_input = QLineEdit()
+        self.deadline_input.setPlaceholderText('YYYY-MM-DD HH:MM:SS (например: 2025-12-31 23:59:59)')
+        form_layout.addRow('Крайний срок:', self.deadline_input)
+        
+        # quality_standards
+        self.quality_input = QLineEdit()
+        self.quality_input.setPlaceholderText('{"purity": "99.3%", "density": "2.54"}')
+        form_layout.addRow('Стандарты качества (JSON):', self.quality_input)
+        
+        # region_name
+        self.region_input = QLineEdit()
+        self.region_input.setPlaceholderText('Например: Ресублика Башкортостан')
+        form_layout.addRow('Название региона:', self.region_input)
+        
+        # delivery_city_id - обязательное поле для генерации отчета
+        self.city_combo = QComboBox()
+        self.city_combo.setMinimumWidth(300)
+        city_label = QLabel('Город доставки *')
+        city_label.setStyleSheet('color: red; font-weight: bold;')
+        form_layout.addRow(city_label, self.city_combo)
+        
+        # delivery_date
+        self.delivery_date_input = QLineEdit()
+        self.delivery_date_input.setPlaceholderText('YYYY-MM-DD (например: 2025-12-31)')
+        form_layout.addRow('Дата доставки:', self.delivery_date_input)
+        
+        # order_status
+        self.status_combo = QComboBox()
+        self.status_combo.addItems(['new', 'in_progress', 'completed', 'cancelled'])
+        form_layout.addRow('Статус заказа:', self.status_combo)
+        
+        layout.addLayout(form_layout)
+        
+        # Кнопки
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok |
+            QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.validate_and_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        
+        self.setLayout(layout)
+        
+        # Загружаем список городов
+        self.load_cities()
+    
+    def load_cities(self):
+        """Загрузить список городов из БД"""
+        try:
+            self.db.connect()
+            query = "SELECT id, city_name FROM cities ORDER BY city_name"
+            cities = self.db.execute_query(query)
+            self.db.disconnect()
+            
+            self.city_combo.clear()
+            self.city_combo.addItem('-- Выберите город --', None)
+            
+            if cities:
+                for city in cities:
+                    city_id = city['id']
+                    city_name = city['city_name']
+                    self.city_combo.addItem(city_name, city_id)
+        except Exception as e:
+            QMessageBox.warning(self, 'Ошибка', f'Не удалось загрузить список городов: {e}')
+    
+    def validate_and_accept(self):
+        """Валидация данных перед принятием"""
+        # Проверяем обязательные поля
+        if not self.volume_input.text().strip():
+            QMessageBox.warning(self, 'Ошибка', 'Укажите требуемый объем')
+            return
+        
+        try:
+            volume = int(self.volume_input.text().strip())
+            if volume <= 0:
+                raise ValueError()
+        except ValueError:
+            QMessageBox.warning(self, 'Ошибка', 'Требуемый объем должен быть положительным числом')
+            return
+        
+        # Проверяем город доставки
+        if self.city_combo.currentData() is None:
+            QMessageBox.warning(
+                self,
+                'Ошибка',
+                'Необходимо выбрать город доставки!\n\n'
+                'Без указания города доставки отчет о маршруте не будет сгенерирован автоматически.'
+            )
+            return
+        
+        self.accept()
+    
+    def get_data(self):
+        """Получить введенные данные"""
+        data = {}
+        
+        # required_volume
+        if self.volume_input.text().strip():
+            data['required_volume'] = self.volume_input.text().strip()
+        
+        # deadline
+        if self.deadline_input.text().strip():
+            data['deadline'] = self.deadline_input.text().strip()
+        
+        # quality_standards
+        if self.quality_input.text().strip():
+            data['quality_standards'] = self.quality_input.text().strip()
+        
+        # region_name
+        if self.region_input.text().strip():
+            data['region_name'] = self.region_input.text().strip()
+        
+        # delivery_city_id - обязательное поле
+        city_id = self.city_combo.currentData()
+        if city_id is not None:
+            data['delivery_city_id'] = str(city_id)
+        
+        # delivery_date
+        if self.delivery_date_input.text().strip():
+            data['delivery_date'] = self.delivery_date_input.text().strip()
+        
+        # order_status
+        data['order_status'] = self.status_combo.currentText()
+        
+        return data
 
 
 class AddRowDialog(QDialog):
@@ -344,8 +979,14 @@ class TableViewer(QWidget):
             # Получаем данные с учетом пагинации и фильтров
             order_by = None
             if self.sort_column is not None:
-                direction = 'ASC' if self.sort_order == Qt.SortOrder.AscendingOrder else 'DESC'
-                order_by = f"{self.sort_column} {direction}"
+                # Проверяем, что sort_column существует в структуре таблицы
+                column_exists = any(col['Field'] == self.sort_column for col in self.current_structure)
+                if column_exists:
+                    direction = 'ASC' if self.sort_order == Qt.SortOrder.AscendingOrder else 'DESC'
+                    order_by = f"{self.sort_column} {direction}"
+                else:
+                    # Если столбец не найден, сбрасываем сортировку
+                    self.sort_column = None
             
             self.current_data = self.db.get_table_data(
                 self.current_table,
@@ -380,8 +1021,13 @@ class TableViewer(QWidget):
         self.data_table.setRowCount(len(self.current_data))
         self.data_table.setColumnCount(len(self.current_structure))
         
-        # Устанавливаем заголовки
-        headers = [col['Field'] for col in self.current_structure]
+        # Устанавливаем заголовки с переводом на русский
+        headers = []
+        for col in self.current_structure:
+            col_name = col['Field']
+            russian_name = get_column_translation(self.current_table, col_name)
+            headers.append(russian_name)
+        
         self.data_table.setHorizontalHeaderLabels(headers)
         
         # Заполняем данные
@@ -419,7 +1065,16 @@ class TableViewer(QWidget):
     
     def on_header_clicked(self, logical_index):
         """Обработка клика по заголовку для сортировки"""
+        # Проверяем, что индекс в пределах структуры
+        if logical_index < 0 or logical_index >= len(self.current_structure):
+            return
+        
+        # Получаем английское имя колонки из структуры таблицы (Field содержит имя столбца в БД)
         col_name = self.current_structure[logical_index]['Field']
+        
+        # Проверяем, что столбец существует в структуре таблицы
+        if not col_name:
+            return
         
         if self.sort_column == col_name:
             # Меняем направление сортировки
@@ -475,23 +1130,67 @@ class TableViewer(QWidget):
             QMessageBox.warning(self, 'Доступ запрещен', 'У вас нет прав для добавления записей в эту таблицу')
             return
         
-        dialog = AddRowDialog(self.current_structure, self)
+        # Специальная обработка для таблицы order_information
+        if self.current_table == 'order_information':
+            dialog = AddOrderDialog(self.db, self)
+        else:
+            dialog = AddRowDialog(self.current_structure, self)
+        
         if dialog.exec() == QDialog.DialogCode.Accepted:
             data = dialog.get_data()
             
             if data:
                 try:
                     self.db.connect()
+                    
+                    # Для order_information нужно сначала создать клиента
+                    if self.current_table == 'order_information':
+                        # Генерируем новый ID для клиента
+                        query = "SELECT MAX(id) as max_id FROM customers"
+                        result = self.db.execute_query(query)
+                        new_customer_id = (result[0]['max_id'] or 0) + 1
+                        
+                        # Создаем нового клиента с минимальными данными
+                        customer_data = {
+                            'id': str(new_customer_id),
+                            'name': f'Клиент #{new_customer_id}',
+                            'phone': '+70000000000',
+                            'company_name': 'Не указано'
+                        }
+                        
+                        # Вставляем клиента
+                        customer_success = self.db.insert_row('customers', customer_data)
+                        
+                        if not customer_success:
+                            self.db.disconnect()
+                            QMessageBox.critical(self, 'Ошибка', 'Не удалось создать клиента')
+                            return
+                        
+                        # Добавляем customers_id в данные заказа
+                        data['customers_id'] = str(new_customer_id)
+                    
                     success = self.db.insert_row(self.current_table, data)
                     self.db.disconnect()
                     
                     if success:
-                        QMessageBox.information(self, 'Успех', 'Запись успешно добавлена')
+                        if self.current_table == 'order_information':
+                            QMessageBox.information(
+                                self,
+                                'Успех',
+                                f'Заказ успешно создан!\n\n'
+                                f'ID клиента: {new_customer_id}\n'
+                                f'Город доставки: {dialog.city_combo.currentText()}\n\n'
+                                f'Отчет о доставке будет автоматически сгенерирован.\n'
+                                f'Вы можете просмотреть его в разделе "Отчеты".'
+                            )
+                        else:
+                            QMessageBox.information(self, 'Успех', 'Запись успешно добавлена')
                         self.refresh_data()
                     else:
                         QMessageBox.critical(self, 'Ошибка', 'Не удалось добавить запись')
                 except Exception as e:
                     QMessageBox.critical(self, 'Ошибка', f'Ошибка добавления записи: {e}')
+                    self.db.disconnect()
     
     def edit_row(self):
         """Редактировать выбранную строку"""
@@ -592,13 +1291,74 @@ class TableViewer(QWidget):
     
     def add_column(self):
         """Добавить новый столбец"""
-        # Реализация добавления столбца
-        QMessageBox.information(self, 'Информация', 'Функция добавления столбца в разработке')
+        if not self.current_table:
+            QMessageBox.warning(self, 'Предупреждение', 'Выберите таблицу')
+            return
+        
+        if not self.user_manager.has_permission('add_column'):
+            QMessageBox.warning(self, 'Доступ запрещен', 'У вас нет прав для добавления столбцов')
+            return
+        
+        dialog = AddColumnDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            column_name, column_type, position = dialog.get_column_definition()
+            
+            if column_name and column_type:
+                try:
+                    self.db.connect()
+                    
+                    # Формируем SQL запрос с учетом позиции
+                    query = f"ALTER TABLE {self.current_table} ADD COLUMN {column_name} {column_type}"
+                    if position:
+                        query += f" {position}"
+                    
+                    success = self.db.execute_update(query)
+                    self.db.disconnect()
+                    
+                    if success:
+                        QMessageBox.information(
+                            self,
+                            'Успех',
+                            f'Столбец "{column_name}" успешно добавлен в таблицу "{self.current_table}"'
+                        )
+                        self.refresh_data()
+                    else:
+                        QMessageBox.critical(self, 'Ошибка', 'Не удалось добавить столбец')
+                except Exception as e:
+                    QMessageBox.critical(self, 'Ошибка', f'Ошибка добавления столбца: {e}')
     
     def create_table(self):
         """Создать новую таблицу"""
-        # Реализация создания таблицы
-        QMessageBox.information(self, 'Информация', 'Функция создания таблицы в разработке')
+        if not self.user_manager.has_permission('create_table'):
+            QMessageBox.warning(self, 'Доступ запрещен', 'У вас нет прав для создания таблиц')
+            return
+        
+        dialog = CreateTableDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            table_name, columns = dialog.get_table_definition()
+            
+            if table_name and columns:
+                try:
+                    self.db.connect()
+                    success = self.db.create_table(table_name, columns)
+                    self.db.disconnect()
+                    
+                    if success:
+                        QMessageBox.information(
+                            self,
+                            'Успех',
+                            f'Таблица "{table_name}" успешно создана!\n'
+                            f'Столбцов: {len(columns)}'
+                        )
+                        self.load_tables()
+                        # Автоматически выбираем новую таблицу
+                        index = self.table_combo.findText(table_name)
+                        if index >= 0:
+                            self.table_combo.setCurrentIndex(index)
+                    else:
+                        QMessageBox.critical(self, 'Ошибка', 'Не удалось создать таблицу')
+                except Exception as e:
+                    QMessageBox.critical(self, 'Ошибка', f'Ошибка создания таблицы: {e}')
     
     def drop_table(self):
         """Удалить таблицу"""

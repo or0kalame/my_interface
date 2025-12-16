@@ -13,8 +13,8 @@ def main():
     """Главная функция приложения"""
     # Создаем приложение
     app = QApplication(sys.argv)
-    app.setApplicationName('Database Manager')
-    app.setOrganizationName('Database Manager')
+    app.setApplicationName('Soda delivery')
+    app.setOrganizationName('Soda delivery')
     
     # Устанавливаем стиль приложения
     app.setStyle('Fusion')

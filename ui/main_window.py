@@ -23,12 +23,19 @@ class OrderFormWidget(QWidget):
         super().__init__()
         self.db = db_connection
         self.user_manager = user_manager
+        # Импортируем необходимые классы
+        from PyQt6.QtWidgets import QLineEdit, QDateEdit, QTextEdit, QComboBox
+        from PyQt6.QtCore import QDate
+        self.QLineEdit = QLineEdit
+        self.QDateEdit = QDateEdit
+        self.QTextEdit = QTextEdit
+        self.QComboBox = QComboBox
+        self.QDate = QDate
         self.init_ui()
     
     def init_ui(self):
         """Инициализация интерфейса формы заказа"""
-        from PyQt6.QtWidgets import QFormLayout, QLineEdit, QDateEdit, QTextEdit, QComboBox, QMessageBox
-        from PyQt6.QtCore import QDate
+        from PyQt6.QtWidgets import QMessageBox
         from utils.report_generator import ReportGenerator
         
         # Создаем область прокрутки
@@ -40,94 +47,169 @@ class OrderFormWidget(QWidget):
         content_widget.setStyleSheet("background-color: #f5f5f5;")
         
         layout = QVBoxLayout()
-        layout.setSpacing(20)
-        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(25)
+        layout.setContentsMargins(30, 30, 30, 30)
         
-        # Заголовок
-        title = QLabel('Создание заказа')
-        title.setFont(QFont('Arial', 20, QFont.Weight.Bold))
-        title.setStyleSheet('color: #1f4788; margin-bottom: 10px; background-color: transparent;')
-        layout.addWidget(title)
+        # Заголовок с описанием
+        title_container = QWidget()
+        title_container.setStyleSheet("background-color: transparent;")
+        title_layout = QVBoxLayout()
+        title_layout.setSpacing(8)
         
-        # Форма заказа
-        form_frame = QFrame()
-        form_frame.setStyleSheet("""
-            QFrame {
-                background-color: white;
-                border-radius: 10px;
-                padding: 20px;
-                border: 1px solid #e0e0e0;
-            }
-        """)
+        title = QLabel('Создание нового заказа')
+        title.setFont(QFont('Arial', 24, QFont.Weight.Bold))
+        title.setStyleSheet('color: #1f4788; background-color: transparent;')
+        title_layout.addWidget(title)
         
-        form_layout = QFormLayout()
-        form_layout.setSpacing(15)
+        subtitle = QLabel('Заполните форму для создания заказа. Поля, отмеченные *, обязательны для заполнения.')
+        subtitle.setFont(QFont('Arial', 11))
+        subtitle.setStyleSheet('color: #666666; background-color: transparent;')
+        title_layout.addWidget(subtitle)
         
-        # Поля формы
-        self.customer_name = QLineEdit()
-        self.customer_name.setPlaceholderText('Введите ФИО')
-        form_layout.addRow('ФИО клиента:', self.customer_name)
+        title_container.setLayout(title_layout)
+        layout.addWidget(title_container)
         
-        self.customer_phone = QLineEdit()
-        self.customer_phone.setPlaceholderText('+7XXXXXXXXXX')
-        form_layout.addRow('Телефон:', self.customer_phone)
+        # Секция 1: Информация о клиенте
+        client_section = self.create_section('Информация о клиенте')
+        client_layout = QVBoxLayout()
+        client_layout.setSpacing(15)
         
-        self.company_name = QLineEdit()
-        self.company_name.setPlaceholderText('Название компании')
-        form_layout.addRow('Компания:', self.company_name)
+        # ФИО клиента
+        self.customer_name = self.create_styled_input('Введите полное ФИО клиента')
+        client_layout.addWidget(self.create_field_label('ФИО клиента *', 'Полное имя клиента'))
+        client_layout.addWidget(self.customer_name)
         
-        self.required_volume = QLineEdit()
-        self.required_volume.setPlaceholderText('Объем в тоннах')
-        form_layout.addRow('Требуемый объем (т):', self.required_volume)
+        # Телефон
+        self.customer_phone = self.create_styled_input('+7 (___) ___-__-__')
+        self.customer_phone.textChanged.connect(self.validate_phone)
+        client_layout.addWidget(self.create_field_label('Телефон *', 'Контактный номер телефона'))
+        client_layout.addWidget(self.customer_phone)
         
-        self.deadline = QDateEdit()
-        self.deadline.setDate(QDate.currentDate().addDays(30))
+        # Компания
+        self.company_name = self.create_styled_input('Название компании (необязательно)')
+        client_layout.addWidget(self.create_field_label('Компания', 'Название организации клиента'))
+        client_layout.addWidget(self.company_name)
+        
+        client_section.setLayout(client_layout)
+        layout.addWidget(client_section)
+        
+        # Секция 2: Параметры заказа
+        order_section = self.create_section('Параметры заказа')
+        order_layout = QVBoxLayout()
+        order_layout.setSpacing(15)
+        
+        # Требуемый объем
+        self.required_volume = self.create_styled_input('Введите объем в тоннах')
+        self.required_volume.textChanged.connect(self.validate_volume)
+        order_layout.addWidget(self.create_field_label('Требуемый объем (т) *', 'Объем заказа в тоннах'))
+        order_layout.addWidget(self.required_volume)
+        
+        # Срок поставки
+        self.deadline = self.QDateEdit()
+        self.deadline.setDate(self.QDate.currentDate().addDays(30))
         self.deadline.setCalendarPopup(True)
-        form_layout.addRow('Срок поставки:', self.deadline)
-        
-        # Регион
-        self.region = QComboBox()
-        self.load_regions()
-        form_layout.addRow('Регион:', self.region)
-        
-        # Город доставки
-        self.delivery_city = QComboBox()
-        self.load_cities()
-        form_layout.addRow('Город доставки:', self.delivery_city)
-        
-        # Дата доставки
-        self.delivery_date = QDateEdit()
-        self.delivery_date.setDate(QDate.currentDate().addDays(30))
-        self.delivery_date.setCalendarPopup(True)
-        form_layout.addRow('Дата доставки:', self.delivery_date)
+        self.deadline.setDisplayFormat('dd.MM.yyyy')
+        self.deadline.setMinimumDate(self.QDate.currentDate())
+        self.deadline.setStyleSheet(self.get_date_style())
+        order_layout.addWidget(self.create_field_label('Срок поставки *', 'Крайний срок выполнения заказа'))
+        order_layout.addWidget(self.deadline)
         
         # Стандарты качества
-        self.quality_standards = QTextEdit()
-        self.quality_standards.setPlaceholderText('{"purity": "99.0%", "density": "2.54"}')
-        self.quality_standards.setMaximumHeight(80)
-        form_layout.addRow('Стандарты качества (JSON):', self.quality_standards)
+        self.quality_standards = self.QTextEdit()
+        self.quality_standards.setPlaceholderText('Пример: {"purity": "99.0%", "density": "2.54", "moisture": "0.5%"}')
+        self.quality_standards.setMaximumHeight(100)
+        self.quality_standards.setStyleSheet(self.get_textarea_style())
+        order_layout.addWidget(self.create_field_label('Стандарты качества (JSON)', 'Требования к качеству продукции в формате JSON'))
+        order_layout.addWidget(self.quality_standards)
         
-        form_frame.setLayout(form_layout)
-        layout.addWidget(form_frame)
+        order_section.setLayout(order_layout)
+        layout.addWidget(order_section)
+        
+        # Секция 3: Доставка
+        delivery_section = self.create_section('Информация о доставке')
+        delivery_layout = QVBoxLayout()
+        delivery_layout.setSpacing(15)
+        
+        # Регион
+        self.region = self.QComboBox()
+        self.region.setStyleSheet(self.get_combobox_style())
+        self.load_regions()
+        delivery_layout.addWidget(self.create_field_label('Регион *', 'Регион доставки'))
+        delivery_layout.addWidget(self.region)
+        
+        # Город доставки
+        self.delivery_city = self.QComboBox()
+        self.delivery_city.setStyleSheet(self.get_combobox_style())
+        self.load_cities()
+        delivery_layout.addWidget(self.create_field_label('Город доставки *', 'Город назначения'))
+        delivery_layout.addWidget(self.delivery_city)
+        
+        # Дата доставки
+        self.delivery_date = self.QDateEdit()
+        self.delivery_date.setDate(self.QDate.currentDate().addDays(30))
+        self.delivery_date.setCalendarPopup(True)
+        self.delivery_date.setDisplayFormat('dd.MM.yyyy')
+        self.delivery_date.setMinimumDate(self.QDate.currentDate())
+        self.delivery_date.setStyleSheet(self.get_date_style())
+        delivery_layout.addWidget(self.create_field_label('Дата доставки *', 'Планируемая дата доставки'))
+        delivery_layout.addWidget(self.delivery_date)
+        
+        delivery_section.setLayout(delivery_layout)
+        layout.addWidget(delivery_section)
+        
+        # Кнопки действий
+        buttons_layout = QHBoxLayout()
+        buttons_layout.setSpacing(15)
+        
+        # Кнопка очистки формы
+        clear_btn = QPushButton('Очистить форму')
+        clear_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #6c757d;
+                color: white;
+                border: none;
+                padding: 14px 28px;
+                border-radius: 6px;
+                font-size: 14px;
+                font-weight: bold;
+                min-width: 150px;
+            }
+            QPushButton:hover {
+                background-color: #5a6268;
+            }
+            QPushButton:pressed {
+                background-color: #545b62;
+            }
+        """)
+        clear_btn.clicked.connect(self.clear_form)
+        buttons_layout.addWidget(clear_btn)
+        
+        buttons_layout.addStretch()
         
         # Кнопка отправки
         submit_btn = QPushButton('Создать заказ и скачать отчет')
         submit_btn.setStyleSheet("""
             QPushButton {
-                background-color: #1f4788;
+                background-color: #28a745;
                 color: white;
                 border: none;
-                padding: 12px 24px;
-                border-radius: 5px;
+                padding: 14px 28px;
+                border-radius: 6px;
                 font-size: 14px;
                 font-weight: bold;
+                min-width: 250px;
             }
             QPushButton:hover {
-                background-color: #2d5aa8;
+                background-color: #218838;
+            }
+            QPushButton:pressed {
+                background-color: #1e7e34;
             }
         """)
         submit_btn.clicked.connect(self.submit_order)
-        layout.addWidget(submit_btn)
+        buttons_layout.addWidget(submit_btn)
+        
+        layout.addLayout(buttons_layout)
         
         layout.addStretch()
         
@@ -139,6 +221,271 @@ class OrderFormWidget(QWidget):
         main_layout.addWidget(scroll_area)
         
         self.setLayout(main_layout)
+    
+    def create_section(self, title):
+        """Создать секцию формы"""
+        section = QFrame()
+        section.setStyleSheet("""
+            QFrame {
+                background-color: white;
+                border-radius: 12px;
+                padding: 25px;
+                border: 1px solid #e0e0e0;
+            }
+        """)
+        
+        # Заголовок секции
+        section_title = QLabel(title)
+        section_title.setFont(QFont('Arial', 16, QFont.Weight.Bold))
+        section_title.setStyleSheet('color: #1f4788; margin-bottom: 15px; background-color: transparent;')
+        
+        return section
+    
+    def create_field_label(self, text, tooltip=''):
+        """Создать метку поля с подсказкой"""
+        label = QLabel(text)
+        label.setFont(QFont('Arial', 11, QFont.Weight.Bold))
+        label.setStyleSheet('color: #333333; background-color: transparent; margin-top: 5px;')
+        if tooltip:
+            label.setToolTip(tooltip)
+        return label
+    
+    def create_styled_input(self, placeholder):
+        """Создать стилизованное поле ввода"""
+        input_field = self.QLineEdit()
+        input_field.setPlaceholderText(placeholder)
+        input_field.setStyleSheet("""
+            QLineEdit {
+                padding: 12px 15px;
+                border: 2px solid #e0e0e0;
+                border-radius: 6px;
+                font-size: 13px;
+                background-color: #ffffff;
+                color: #000000;
+            }
+            QLineEdit:focus {
+                border: 2px solid #1f4788;
+                background-color: #f8f9fa;
+            }
+            QLineEdit:hover {
+                border: 2px solid #b0b0b0;
+            }
+        """)
+        input_field.setMinimumHeight(45)
+        return input_field
+    
+    def get_combobox_style(self):
+        """Получить стиль для комбобокса"""
+        return """
+            QComboBox {
+                padding: 12px 15px;
+                border: 2px solid #e0e0e0;
+                border-radius: 6px;
+                font-size: 13px;
+                background-color: #ffffff;
+                color: #000000;
+                min-height: 45px;
+            }
+            QComboBox:focus {
+                border: 2px solid #1f4788;
+            }
+            QComboBox:hover {
+                border: 2px solid #b0b0b0;
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QComboBox::down-arrow {
+                image: none;
+                border-left: 5px solid transparent;
+                border-right: 5px solid transparent;
+                border-top: 6px solid #666666;
+                margin-right: 10px;
+            }
+            QComboBox QAbstractItemView {
+                border: 2px solid #1f4788;
+                background-color: #ffffff;
+                color: #000000;
+                selection-background-color: #1f4788;
+                selection-color: #ffffff;
+                padding: 5px;
+            }
+        """
+    
+    def get_date_style(self):
+        """Получить стиль для поля даты"""
+        return """
+            QDateEdit {
+                padding: 12px 15px;
+                border: 2px solid #e0e0e0;
+                border-radius: 6px;
+                font-size: 13px;
+                background-color: #ffffff;
+                color: #000000;
+                min-height: 45px;
+            }
+            QDateEdit:focus {
+                border: 2px solid #1f4788;
+            }
+            QDateEdit:hover {
+                border: 2px solid #b0b0b0;
+            }
+            QDateEdit::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QDateEdit::down-arrow {
+                image: none;
+                border-left: 5px solid transparent;
+                border-right: 5px solid transparent;
+                border-top: 6px solid #666666;
+                margin-right: 10px;
+            }
+        """
+    
+    def get_textarea_style(self):
+        """Получить стиль для текстовой области"""
+        return """
+            QTextEdit {
+                padding: 12px 15px;
+                border: 2px solid #e0e0e0;
+                border-radius: 6px;
+                font-size: 13px;
+                background-color: #ffffff;
+                color: #000000;
+                font-family: 'Courier New', monospace;
+            }
+            QTextEdit:focus {
+                border: 2px solid #1f4788;
+                background-color: #f8f9fa;
+            }
+            QTextEdit:hover {
+                border: 2px solid #b0b0b0;
+            }
+        """
+    
+    def validate_phone(self, text):
+        """Валидация телефона в реальном времени"""
+        # Удаляем все нецифровые символы для проверки
+        digits = ''.join(filter(str.isdigit, text))
+        
+        if text and len(digits) > 0:
+            if not text.startswith('+7') and not text.startswith('8'):
+                self.customer_phone.setStyleSheet("""
+                    QLineEdit {
+                        padding: 12px 15px;
+                        border: 2px solid #dc3545;
+                        border-radius: 6px;
+                        font-size: 13px;
+                        background-color: #fff5f5;
+                        color: #000000;
+                    }
+                """)
+            else:
+                self.customer_phone.setStyleSheet("""
+                    QLineEdit {
+                        padding: 12px 15px;
+                        border: 2px solid #28a745;
+                        border-radius: 6px;
+                        font-size: 13px;
+                        background-color: #f0fff4;
+                        color: #000000;
+                    }
+                """)
+        else:
+            self.customer_phone.setStyleSheet("""
+                QLineEdit {
+                    padding: 12px 15px;
+                    border: 2px solid #e0e0e0;
+                    border-radius: 6px;
+                    font-size: 13px;
+                    background-color: #ffffff;
+                    color: #000000;
+                }
+                QLineEdit:focus {
+                    border: 2px solid #1f4788;
+                    background-color: #f8f9fa;
+                }
+            """)
+    
+    def validate_volume(self, text):
+        """Валидация объема в реальном времени"""
+        if text:
+            try:
+                volume = float(text)
+                if volume > 0:
+                    self.required_volume.setStyleSheet("""
+                        QLineEdit {
+                            padding: 12px 15px;
+                            border: 2px solid #28a745;
+                            border-radius: 6px;
+                            font-size: 13px;
+                            background-color: #f0fff4;
+                            color: #000000;
+                        }
+                    """)
+                else:
+                    self.required_volume.setStyleSheet("""
+                        QLineEdit {
+                            padding: 12px 15px;
+                            border: 2px solid #dc3545;
+                            border-radius: 6px;
+                            font-size: 13px;
+                            background-color: #fff5f5;
+                            color: #000000;
+                        }
+                    """)
+            except ValueError:
+                self.required_volume.setStyleSheet("""
+                    QLineEdit {
+                        padding: 12px 15px;
+                        border: 2px solid #dc3545;
+                        border-radius: 6px;
+                        font-size: 13px;
+                        background-color: #fff5f5;
+                        color: #000000;
+                    }
+                """)
+        else:
+            self.required_volume.setStyleSheet("""
+                QLineEdit {
+                    padding: 12px 15px;
+                    border: 2px solid #e0e0e0;
+                    border-radius: 6px;
+                    font-size: 13px;
+                    background-color: #ffffff;
+                    color: #000000;
+                }
+                QLineEdit:focus {
+                    border: 2px solid #1f4788;
+                    background-color: #f8f9fa;
+                }
+            """)
+    
+    def clear_form(self):
+        """Очистить все поля формы"""
+        from PyQt6.QtWidgets import QMessageBox
+        
+        reply = QMessageBox.question(
+            self,
+            'Очистка формы',
+            'Вы уверены, что хотите очистить все поля формы?',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        
+        if reply == QMessageBox.StandardButton.Yes:
+            self.customer_name.clear()
+            self.customer_phone.clear()
+            self.company_name.clear()
+            self.required_volume.clear()
+            self.quality_standards.clear()
+            self.deadline.setDate(self.QDate.currentDate().addDays(30))
+            self.delivery_date.setDate(self.QDate.currentDate().addDays(30))
+            if self.region.count() > 0:
+                self.region.setCurrentIndex(0)
+            if self.delivery_city.count() > 0:
+                self.delivery_city.setCurrentIndex(0)
     
     def load_regions(self):
         """Загрузить список регионов"""
@@ -751,7 +1098,7 @@ class MainWindow(QMainWindow):
     
     def init_ui(self):
         """Инициализация интерфейса"""
-        self.setWindowTitle('Database Manager - Система управления базой данных')
+        self.setWindowTitle('Soda delivery - Система управления базой данных')
         self.setGeometry(100, 50, 1400, 900)
         
         # Устанавливаем глобальный стиль для ЧЕРНОГО текста
@@ -897,7 +1244,7 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(15, 5, 15, 5)
         
         # Логотип и название
-        title = QLabel('Database Manager')
+        title = QLabel('Soda delivery')
         title.setFont(QFont('Arial', 16, QFont.Weight.Bold))
         layout.addWidget(title)
         

@@ -88,18 +88,32 @@ class DatabaseConnection:
     
     def get_table_data(self, table_name, limit=None, offset=0, order_by=None, filters=None):
         """Получить данные из таблицы с возможностью фильтрации и сортировки"""
-        query = f"SELECT * FROM {table_name}"
+        query = f"SELECT * FROM `{table_name}`"
         
         # Добавляем фильтры
         if filters:
             where_clauses = []
             for column, value in filters.items():
-                where_clauses.append(f"{column} LIKE %s")
+                where_clauses.append(f"`{column}` LIKE %s")
             query += " WHERE " + " AND ".join(where_clauses)
         
         # Добавляем сортировку
         if order_by:
-            query += f" ORDER BY {order_by}"
+            # Экранируем имя колонки обратными кавычками для безопасности
+            # order_by уже содержит направление (ASC/DESC)
+            parts = order_by.strip().split()
+            if len(parts) >= 2:
+                col_name = parts[0]
+                direction = parts[1].upper()
+                # Убираем обратные кавычки если они уже есть
+                col_name = col_name.strip('`')
+                # Проверяем, что direction - это ASC или DESC
+                if direction in ('ASC', 'DESC'):
+                    query += f" ORDER BY `{col_name}` {direction}"
+            else:
+                # Только имя колонки без направления
+                col_name = order_by.strip().strip('`')
+                query += f" ORDER BY `{col_name}`"
         
         # Добавляем лимит и смещение
         if limit:
@@ -114,12 +128,12 @@ class DatabaseConnection:
     
     def get_table_count(self, table_name, filters=None):
         """Получить количество записей в таблице"""
-        query = f"SELECT COUNT(*) as count FROM {table_name}"
+        query = f"SELECT COUNT(*) as count FROM `{table_name}`"
         
         if filters:
             where_clauses = []
             for column, value in filters.items():
-                where_clauses.append(f"{column} LIKE %s")
+                where_clauses.append(f"`{column}` LIKE %s")
             query += " WHERE " + " AND ".join(where_clauses)
         
         params = None
@@ -133,36 +147,36 @@ class DatabaseConnection:
     
     def insert_row(self, table_name, data):
         """Вставить новую строку в таблицу"""
-        columns = ', '.join(data.keys())
+        columns = ', '.join([f"`{col}`" for col in data.keys()])
         placeholders = ', '.join(['%s'] * len(data))
-        query = f"INSERT INTO {table_name} ({columns}) VALUES ({placeholders})"
+        query = f"INSERT INTO `{table_name}` ({columns}) VALUES ({placeholders})"
         return self.execute_update(query, tuple(data.values()))
     
     def update_row(self, table_name, data, condition):
         """Обновить строку в таблице"""
-        set_clause = ', '.join([f"{key} = %s" for key in data.keys()])
-        query = f"UPDATE {table_name} SET {set_clause} WHERE {condition}"
+        set_clause = ', '.join([f"`{key}` = %s" for key in data.keys()])
+        query = f"UPDATE `{table_name}` SET {set_clause} WHERE {condition}"
         return self.execute_update(query, tuple(data.values()))
     
     def delete_row(self, table_name, condition):
         """Удалить строку из таблицы"""
-        query = f"DELETE FROM {table_name} WHERE {condition}"
+        query = f"DELETE FROM `{table_name}` WHERE {condition}"
         return self.execute_update(query)
     
     def add_column(self, table_name, column_name, column_type):
         """Добавить новый столбец в таблицу"""
-        query = f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}"
+        query = f"ALTER TABLE `{table_name}` ADD COLUMN `{column_name}` {column_type}"
         return self.execute_update(query)
     
     def create_table(self, table_name, columns):
         """Создать новую таблицу"""
-        columns_def = ', '.join([f"{name} {dtype}" for name, dtype in columns.items()])
-        query = f"CREATE TABLE {table_name} ({columns_def})"
+        columns_def = ', '.join([f"`{name}` {dtype}" for name, dtype in columns.items()])
+        query = f"CREATE TABLE `{table_name}` ({columns_def})"
         return self.execute_update(query)
     
     def drop_table(self, table_name):
         """Удалить таблицу"""
-        query = f"DROP TABLE {table_name}"
+        query = f"DROP TABLE `{table_name}`"
         return self.execute_update(query)
     
     def search_in_table(self, table_name, search_term, columns=None):
@@ -175,9 +189,9 @@ class DatabaseConnection:
         # Создаем условия поиска для каждого столбца
         search_conditions = []
         for column in columns:
-            search_conditions.append(f"{column} LIKE %s")
+            search_conditions.append(f"`{column}` LIKE %s")
         
-        query = f"SELECT * FROM {table_name} WHERE {' OR '.join(search_conditions)}"
+        query = f"SELECT * FROM `{table_name}` WHERE {' OR '.join(search_conditions)}"
         params = tuple([f"%{search_term}%"] * len(columns))
         
         return self.execute_query(query, params)
